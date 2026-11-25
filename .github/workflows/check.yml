@@ -26,5 +26,5 @@ jobs:
           nix build --rebuild --no-link \
             ".#checks.$purifier_system.environment" \
             ".#checks.$purifier_system.project" \
-            ".#checks.$purifier_system.release"
+            ".#checks.$purifier_system.release" \            ".#checks.$purifier_system.native-library" \            ".#checks.$purifier_system.native-projection"
       - run: python3 tests/rebuild.py

@@ -60,12 +60,34 @@
           pkgs = pkgsFor system;
           build = pkgs.octave-purifier.buildOctaveProject {
             src = ./examples/minimal;
+            nativeBridge = {
+              bridge = "embed/bridge.cc";
+              header = "embed/native.h";
+              exports = [
+                "native_init"
+                "native_answer"
+                "native_origin"
+              ];
+              initialize = "native_init";
+              symbols = {
+                purifier_answer = "purifierproof";
+                purifier_native = "purifierproof";
+                upfirdn = "signal";
+              };
+            };
             doCheck = true;
             checkCommand = "octave-cli --quiet --eval 'pkg load purifierproof; assert(purifier_answer(),42);'";
           };
         in
         {
           inherit (build.packages) environment project;
+          native-projection = build.projections.native;
+          native-library = build.packages.native-library;
+          native-owner = import ./tests/native-owner.nix ({ inherit pkgs; } // build.packages.native-library.nativeContext);
+          native-consumer = import ./tests/native-consumer.nix {
+            inherit pkgs;
+            inherit (build) projections;
+          };
           release = build.release;
           cli = self.packages.${system}.default;
         }
