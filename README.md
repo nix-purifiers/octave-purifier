@@ -81,3 +81,18 @@ unrelated downloads performed by application code are outside this adapter.
 
 The purifier idea was inspired by nixcloud's
 [cargo (libnix)](https://github.com/nixcloud/cargo).
+
+A locked Octave project can declare a `nativeBridge` for C, Python FFI, or Java
+FFM. Provide the project-relative `bridge` and `header`, an `initialize`
+function, the C `exports`, and a `symbols` map from Octave function names to the
+locked packages that own them. The builder uses the original SDK's native
+package registry and `which` to verify the selected functions. All three
+projections refer to the same shared library and header.
+
+The bridge may use its build-time `OCTAVE_PROJECT_ENVIRONMENT` path to select
+the installed package registry. The authored bridge owns interpreter
+initialization, exception handling, and the ABI. The example initializes once,
+runs on the initializing native thread, and keeps the interpreter and its
+globally visible runtime symbols loaded for the life of the process. It calls
+the installed project's Octave function and compiled module through the locked
+Signal package.

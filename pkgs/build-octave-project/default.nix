@@ -4,6 +4,7 @@
   nativePkg,
   purifier,
   runCommand,
+  runCommandCC,
   fetchurl,
   python3,
   writeText,
@@ -20,12 +21,16 @@
   doCheck ? false,
   checkCommand ? "",
   buildCommand ? "",
+  nativeBridge ? null,
 }:
 let
-  lock = purifier.checkLock (import ../../lib-overlays/default/read-lock.nix { inherit lib; } { inherit src lockFile; });
+  lock = purifier.checkLock (
+    import ../../lib-overlays/default/read-lock.nix { inherit lib; } { inherit src lockFile; }
+  );
   prepared = import ./environment.nix (builtins.removeAttrs scope [
     "gnutar"
     "gzip"
+    "runCommandCC"
   ]) { inherit lock fetchers packageOverrides; };
   rawSource = lib.cleanSourceWith {
     inherit src;
@@ -89,6 +94,47 @@ let
         ${lib.optionalString doCheck checkCommand}
         ln -s ${projectEnvironment} "$out/environment"
       '';
+  native =
+    import ./native-library.nix
+      {
+        inherit
+          lib
+          runCommandCC
+          python3
+          octave
+          writeText
+          ;
+      }
+      {
+        inherit project;
+        environment = projectEnvironment;
+        specification = nativeBridge;
+        packages =
+          builtins.listToAttrs (
+            map (node: {
+              inherit (node) name;
+              value = node.native.version;
+            }) lock.data.nodes
+          )
+          // {
+            ${lock.data.project.name} = lock.data.project.version;
+          };
+      };
+  projections = lib.optionalAttrs (nativeBridge != null) (
+    purifier.nativeProjections {
+      producer = native;
+      libraries.application = "lib/libapplication.so";
+      includeDirectories = [ "include" ];
+      targetMetadata.application = {
+        abi = "c";
+        inherit (nativeBridge) initialize exports symbols;
+        originalSDK = toString octave;
+        environment = toString projectEnvironment;
+      };
+      system = octave.stdenv.hostPlatform.system;
+      inherit runCommand python3;
+    }
+  );
   release =
     runCommand "octave-native-release"
       {
@@ -109,14 +155,17 @@ let
         }.tar.gz" -C source project
       '';
 in
+assert lib.assertMsg (
+  nativeBridge == null || lock.data.project != null
+) "A native bridge needs a locked Octave project";
 assert lib.assertMsg (lock.data.sdk == sdkVersion) "Octave SDK changed; update the lock";
 {
   packages = {
     default = project;
     inherit project;
     environment = prepared.output;
-  };
+  } // lib.optionalAttrs (nativeBridge != null) { native-library = native; };
   tests = project;
-  inherit release;
+  inherit release projections;
   fetches = lock.entries;
 }
